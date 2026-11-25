@@ -1,37 +1,5 @@
 # Journal IA — C1 : pénalité de retard
-
-**Projet** : Kilasy 1.3.0 (Spring Boot 4, Java 21, PostgreSQL)  
-**Évolution** : C1 — pénalité de retard sur les soumissions  
-**Date** : 25/11/2026  
-**Commit** : `91dbb44` — message `C1`  
-**Branche** : `main`, poussée sur `origin/main` (fork `nyyanja/hei-kilasy`)
-
----
-
-## 1. Demande du client
-
-Les soumissions rendues après l'échéance sont pénalisées :
-
-- **−10 % de la note par jour de retard entamé** ;
-- **plafond de −50 %** ;
-- une soumission rendue à l'heure n'est **pas** pénalisée ;
-- une note n'est **jamais négative** ;
-- la note pénalisée doit être **la même** dans la correction, le relevé de notes et l'export CSV.
-
-Contrainte : faire évoluer l'application existante, sans réécriture.
-
-Exemples donnés pour une note brute de 16/20 :
-
-| Retard | Note attendue |
-|---|---:|
-| à l'heure | 16,0 |
-| 2 heures après l'échéance (1 jour entamé) | 14,4 |
-| 3 jours | 11,2 |
-| 8 jours | 8,0 (plafond −50 %) |
-
----
-
-## 2. Démarche et demandes adressées à l'IA
+##  Démarche et demandes adressées à l'IA
 
 ### Étape 1 — Comprendre l'existant
 
@@ -47,8 +15,6 @@ Exemples donnés pour une note brute de 16/20 :
 - Il existait déjà un risque de divergence : le CSV utilisait `Math.floor`, alors que la correction et le relevé utilisaient un arrondi classique (`Math.round` / `HALF_UP`).
 
 **Ce que j'ai gardé** : cette analyse. Elle a confirmé qu'il fallait centraliser la règle plutôt que d'ajouter la pénalité à quatre endroits.
-
----
 
 ### Étape 2 — Choisir une architecture
 
@@ -71,7 +37,6 @@ Exemples donnés pour une note brute de 16/20 :
 
 **Ce que j'ai gardé** : l'ensemble de la proposition. Une seule source de vérité est le moyen le plus sûr de garantir l'égalité demandée entre les trois sorties.
 
----
 
 ### Étape 3 — Implémenter
 
@@ -91,8 +56,6 @@ Exemples donnés pour une note brute de 16/20 :
 
 - `schema.sql` et `data.sql` : aucune colonne ajoutée, la pénalité est calculée à la volée à partir de `deadline` et `submitted_at`.
 - Aucune réécriture des contrôleurs ou des requêtes existantes : seuls les points de calcul ont été remplacés.
-
----
 
 ### Étape 4 — Vérifier les trois sorties
 
@@ -125,45 +88,3 @@ Les valeurs sont identiques dans les trois sorties. Les soumissions à l'heure (
 **Vérification de l'email** : après `PUT /submissions/4/grade`, l'email reçu dans Mailpit affiche bien `8.0/20` et mentionne « pénalité de retard de 50 % (8 jour(s) de retard) ».
 
 **Vérification de la borne négative** : les points négatifs sont refusés à la saisie (`points < 0` → 400), la pénalité est plafonnée à 50 % et le calculateur borne le résultat à 0 avec `grade.max(BigDecimal.ZERO)`.
-
----
-
-### Étape 5 — Commit et push
-
-**Ma demande** : « Fais le commit C1 et pousse sur mon fork. »
-
-**Ce qui a été fait** :
-
-```bash
-git commit -m "C1"        # → 91dbb44
-git push origin main      # → 0d10872..91dbb44
-```
-
-Le commit `C1` contient les cinq fichiers ci-dessus. Le dépôt local principal a été mis à jour en fast-forward, sans écraser de travail existant.
-
----
-
-## 3. Arbitrages : ce que j'ai gardé, corrigé ou refusé
-
-| Proposition / piste | Décision | Raison |
-|---|---|---|
-| Centraliser la règle dans `GradeCalculator` | **Gardé** | Évite quatre implémentations différentes et garantit l'égalité des notes. |
-| Calculer le retard avec les dates, jour d'échéance non pénalisé | **Gardé** | Correspond aux exemples du client et au comportement existant (une soumission à 23 h 30 le jour de l'échéance n'est pas en retard). |
-| Plafonner la pénalité à 50 % | **Gardé** | Demande explicite du client. |
-| Arrondir à une décimale avec `HALF_UP` | **Gardé** | C'était déjà le format de la correction et du relevé. |
-| Remplacer le `Math.floor` du CSV par le même arrondi | **Corrigé** | Sinon, une note comme 13,75 aurait donné 13,7 dans le CSV et 13,8 dans la correction et le relevé. |
-| Ajouter `lateDays` aux réponses API | **Gardé** | Rend la pénalité explicite et facilite la vérification. |
-| Mentionner la pénalité dans l'email | **Gardé** | L'étudiant comprend pourquoi sa note est inférieure à ses points bruts. |
-| Stocker la pénalité dans une nouvelle colonne en base | **Refusé** | Donnée dérivable de `deadline` et `submitted_at` ; une migration serait inutile et risquée. |
-| Recalculer la note directement en SQL dans l'export CSV | **Refusé** | Cela aurait créé une deuxième implémentation de la règle, avec un risque de divergence. |
-| Ajouter une dépendance et des tests unitaires | **Non retenu pour ce rendu** | Le projet n'a pas d'infrastructure de test ; la vérification de bout en bout via l'API couvre les critères d'acceptation. À ajouter si le projet introduit JUnit plus tard. |
-| Vérifier sur le port 8080 | **Corrigé** | Le port 8080 faisait tourner l'ancienne version ; les tests ont été refaits sur le port 8081 avec la nouvelle version. |
-
----
-
-## 4. Ce que j'ai appris / ce que je ferais ensuite
-
-- Le point le plus important n'était pas la formule, mais **l'unicité de la formule**. Une règle métier répétée dans plusieurs endpoints finit toujours par diverger.
-- Le calcul du retard doit être basé sur des **dates**, pas sur une durée en heures, pour respecter la notion de « jour entamé » et le fait que le jour de l'échéance est entier.
-- Il faut **redémarrer l'application** après un changement de code : une première vérification sur l'ancienne instance peut donner de faux résultats.
-- Pour la suite (C2), je pourrais ajouter des tests unitaires sur `GradeCalculator` (cas à l'heure, 1 jour, 3 jours, 8 jours, note nulle) et exposer le taux de pénalité dans le relevé pour plus de transparence.
