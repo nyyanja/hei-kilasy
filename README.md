@@ -82,4 +82,6 @@ curl http://localhost:8080/exports/grades.csv
 - A submission contains code, a link to a GitHub repository, or both.
 - A student can only submit once per exercise.
 - A submission sent after the deadline day is marked as late.
+- A late submission loses 10% of its grade per started day of lateness, capped at 50% (the whole deadline day counts as on time).
+- The penalised grade is the one shown everywhere: correction, transcript and CSV export.
 - Points are entered on the exercise's scale (10, 20, 40…) and converted to a grade out of 20.

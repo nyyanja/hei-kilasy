@@ -60,7 +60,7 @@ public class SubmissionController {
 
         LocalDate deadline = ((java.sql.Date) exercises.get(0).get("deadline")).toLocalDate();
         LocalDateTime now = LocalDateTime.now();
-        boolean late = now.toLocalDate().isAfter(deadline);
+        boolean late = GradeCalculator.isLate(deadline, now);
 
         jdbcTemplate.update(
                 "INSERT INTO submission (exercise_id, student_id, content, repo_url, submitted_at) VALUES (?, ?, ?, ?, ?)",
@@ -94,12 +94,13 @@ public class SubmissionController {
         result.put("content", row.get("content"));
         result.put("repoUrl", row.get("repo_url"));
         result.put("submittedAt", submittedAt);
-        result.put("late", submittedAt.toLocalDate().isAfter(deadline));
+        result.put("late", GradeCalculator.isLate(deadline, submittedAt));
+        result.put("lateDays", GradeCalculator.lateDays(deadline, submittedAt));
         if (row.get("raw_points") != null) {
-            double raw = ((BigDecimal) row.get("raw_points")).doubleValue();
-            double max = ((BigDecimal) row.get("max_points")).doubleValue();
-            result.put("rawPoints", raw);
-            result.put("grade", Math.round(raw / max * 20 * 10) / 10.0);
+            BigDecimal raw = (BigDecimal) row.get("raw_points");
+            BigDecimal max = (BigDecimal) row.get("max_points");
+            result.put("rawPoints", raw.doubleValue());
+            result.put("grade", GradeCalculator.gradeOutOf20(raw, max, deadline, submittedAt).doubleValue());
             result.put("feedback", row.get("feedback"));
         }
         return ResponseEntity.ok(result);
@@ -130,12 +131,13 @@ public class SubmissionController {
         jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
                 points, feedback, id);
 
-        // grade out of 20
-        double grade = Math.round(points / max * 20 * 10) / 10.0;
-
         LocalDate deadline = ((java.sql.Date) row.get("deadline")).toLocalDate();
         LocalDateTime submittedAt = ((Timestamp) row.get("submitted_at")).toLocalDateTime();
-        boolean late = submittedAt.toLocalDate().isAfter(deadline);
+        long lateDays = GradeCalculator.lateDays(deadline, submittedAt);
+        boolean late = lateDays > 0;
+        BigDecimal raw = BigDecimal.valueOf(points);
+        BigDecimal maxPoints = (BigDecimal) row.get("max_points");
+        BigDecimal grade = GradeCalculator.gradeOutOf20(raw, maxPoints, deadline, submittedAt);
 
         // notify the student by email
         String fullName = (String) row.get("full_name");
@@ -147,6 +149,11 @@ public class SubmissionController {
         message.setSubject("Kilasy : nouvelle note pour " + title);
         String text = "Bonjour " + firstName + ",\n\n"
                 + "Ta note pour « " + title + " » est disponible : " + grade + "/20.\n";
+        if (late) {
+            text += "\nUne pénalité de retard de "
+                    + GradeCalculator.penaltyRate(lateDays).movePointRight(2).stripTrailingZeros().toPlainString()
+                    + " % a été appliquée (" + lateDays + " jour(s) de retard).\n";
+        }
         if (feedback != null && !feedback.isBlank()) {
             text += "\nCommentaire de l'enseignant : " + feedback + "\n";
         }
@@ -159,8 +166,9 @@ public class SubmissionController {
         result.put("id", id);
         result.put("rawPoints", points);
         result.put("maxPoints", max);
-        result.put("grade", grade);
+        result.put("grade", grade.doubleValue());
         result.put("late", late);
+        result.put("lateDays", lateDays);
         result.put("feedback", feedback);
         return ResponseEntity.ok(result);
     }
