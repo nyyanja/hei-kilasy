@@ -96,9 +96,6 @@ Les valeurs sont identiques dans les trois sorties. Les soumissions à l'heure (
 
 ## C2 — Notification par SMS
 
-### Demande du client
-
-Lorsqu'un enseignant publie une note, l'étudiant doit recevoir l'email comme avant **et** un SMS au numéro enregistré sur son profil. Le fournisseur SMS n'est pas encore choisi : il est simulé par un message dans les logs. Un échec du SMS ne doit pas empêcher la publication de la note. Changer de fournisseur plus tard ne doit pas obliger à modifier le code de notation.
 
 ### Étape 1 — Isoler le fournisseur derrière une interface
 
@@ -155,21 +152,3 @@ Lorsqu'un enseignant publie une note, l'étudiant doit recevoir l'email comme av
 - **Envoi normal** : `PUT /submissions/2/grade` avec 16 points → note 14,4 ; `smsSent=true` ; log `[SMS] +261 34 00 000 02 : Votre note pour « Tri à bulles » est disponible : 14,4/20.` ; email reçu dans Mailpit.
 - **Panne simulée** : application lancée avec `kilasy.sms.simulate-failure=true`, `PUT /submissions/3/grade` avec 16 points → note 11,2 ; `smsSent=false` ; erreur `[SMS] Échec de l'envoi...` dans les logs ; `GET /submissions/3`, le relevé et le CSV affichent toujours 11,2 ; l'email est bien reçu.
 - **Conclusion** : l'échec du SMS est isolé ; la note reste publiée.
-
-### Arbitrages
-
-| Proposition / piste | Décision | Raison |
-|---|---|---|
-| Interface `SmsSender` + implémentation `LogSmsSender` | **Gardé** | Isole le fournisseur et permet d'en changer sans toucher à la notation. |
-| Sélection du fournisseur par `kilasy.sms.provider` | **Gardé** | Un futur fournisseur s'ajoute par configuration. |
-| Envoyer l'email avant le SMS | **Gardé** | L'email part même si le SMS échoue. |
-| `try/catch` autour du SMS | **Gardé** | La note est déjà en base ; l'échec ne doit pas produire une erreur 500. |
-| Ajouter `smsSent` à la réponse | **Gardé** | Rend l'échec observable sans bloquer la note. |
-| Propriété `simulate-failure` | **Gardé** | Permet de tester la panne sans modifier le code. |
-| Stocker le statut SMS en base | **Refusé** | Donnée d'exploitation, non nécessaire à la note ; les logs suffisent. |
-| Refactoriser aussi l'email dans un service de notification | **Refusé pour C2** | Trop de changement pour la demande ; l'email fonctionne déjà. |
-| Utiliser un vrai SDK SMS | **Refusé** | Le fournisseur n'est pas choisi ; le client demande une simulation. |
-
-### Commit
-
-`C2` — commit et push sur `main`.
