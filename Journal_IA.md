@@ -161,12 +161,6 @@ Les valeurs sont identiques dans les trois sorties. Les soumissions à l'heure (
 
 **Demande reçue le :** 26/11/2026 à 23:01
 
-**Temps passé :** environ 10 minutes
-
-### La demande
-
-Certains exercices doivent devenir minutés. L'enseignant fixe une durée en minutes, le décompte démarre quand l'étudiant ouvre l'exercice, et la soumission doit arriver avant la fin. Un exercice peut avoir une durée, une échéance, ou les deux. S'il a les deux, la pénalité de retard de C1 continue de s'appliquer par rapport à l'échéance. Une soumission hors temps doit être refusée en HTTP 422 avec un message compréhensible. Le relevé doit montrer le temps utilisé, et les exercices sans durée doivent continuer à fonctionner comme avant.
-
 ### Ce que j'ai regardé en premier
 
 J'ai commencé par chercher partout où l'échéance apparaît. Elle est dans le schéma SQL, dans les données de démo, dans `Exercise` et `ExerciseController` (création, liste, détail), dans `SubmissionController` (soumission, détail, correction), dans `GradeCalculator`, dans `GradeReport` et dans `CsvExport`. C'est beaucoup d'endroits, mais c'est logique : l'échéance est lue à chaque fois qu'on affiche une soumission ou qu'on recalcule une note. Pour rendre la durée possible, il fallait accepter une échéance absente partout, sinon les exercices uniquement minutés plantaient.
@@ -241,7 +235,3 @@ La dernière ligne est importante : la durée n'a pas cassé la pénalité de re
 | Stocker le temps utilisé dans `submission` | **Refusé** | Deux sources de vérité pour la même information. |
 | Mettre la durée dans `GradeCalculator` | **Refusé** | La durée et la pénalité sont deux règles distinctes. |
 | Tâche planifiée pour fermer l'exercice | **Refusé** | Le contrôle à la soumission suffit et reste simple. |
-
-### Le commit
-
-`C3` — commit et push sur `main`.
