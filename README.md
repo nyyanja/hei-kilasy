@@ -1,6 +1,6 @@
 # Kilasy
 
-Kilasy is a programming exercise platform. Teachers publish exercises with a deadline, students submit their code or a link to their GitHub repository, and teachers then grade them. Students receive their grade by email.
+Kilasy is a programming exercise platform. Teachers publish exercises with a deadline, a time limit, or both; students submit their code or a link to their GitHub repository, and teachers then grade them. Students receive their grade by email and SMS.
 
 Production version: 1.3.0.
 
@@ -26,7 +26,7 @@ The API responds on http://localhost:8080.
 - PostgreSQL on port 5432;
 - Mailpit, a fake mail server: emails sent by Kilasy are displayed at http://localhost:8025.
 
-**The SQL scripts are idempotent**: at every startup the schema and the demo data are created only if missing, and existing data is kept. To start from scratch, run `docker compose down` (PostgreSQL has no persistent volume, so removing the container wipes the data). The demo data is: 2 teachers, 6 students, 5 exercises and 12 submissions.
+**The SQL scripts are idempotent**: at every startup the schema and the demo data are created only if missing, and existing data is kept. To start from scratch, run `docker compose down` (PostgreSQL has no persistent volume, so removing the container wipes the data). The demo data is: 2 teachers, 6 students, 7 exercises and 12 submissions.
 
 ## API
 
@@ -35,6 +35,7 @@ The API responds on http://localhost:8080.
 | GET | `/exercises` | List exercises |
 | GET | `/exercises/{id}` | Exercise details |
 | POST | `/exercises` | Create an exercise (teacher) |
+| POST | `/exercises/{id}/start` | Open a timed exercise and start its countdown (student) |
 | POST | `/exercises/{id}/submissions` | Submit an exercise (student) |
 | GET | `/submissions/{id}` | Submission details |
 | PUT | `/submissions/{id}/grade` | Grade a submission (teacher) |
@@ -53,6 +54,24 @@ curl -X POST http://localhost:8080/exercises \
   -H "Content-Type: application/json" \
   -d '{"title": "Recherche dichotomique", "maxPoints": 20, "deadline": "2027-03-01", "teacherId": 1}'
 ```
+
+Create a timed exercise (duration only, no deadline):
+
+```bash
+curl -X POST http://localhost:8080/exercises \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Recherche dichotomique", "maxPoints": 20, "durationMinutes": 30, "teacherId": 1}'
+```
+
+Open a timed exercise to start the countdown, then submit before it ends:
+
+```bash
+curl -X POST http://localhost:8080/exercises/6/start \
+  -H "Content-Type: application/json" \
+  -d '{"studentId": 5}'
+```
+
+The response contains `startedAt` and `endsAt`. Opening the exercise again does not restart the countdown. A submission sent after `endsAt` is rejected with HTTP 422.
 
 Submit an exercise:
 
@@ -81,6 +100,12 @@ curl http://localhost:8080/exports/grades.csv
 
 - A submission contains code, a link to a GitHub repository, or both.
 - A student can only submit once per exercise.
+- An exercise can have a deadline, a duration in minutes, or both.
+- A timed exercise's countdown starts when the student opens it (`POST /exercises/{id}/start`); opening it again does not restart it.
+- A submission sent after the countdown ends is rejected with HTTP 422.
+- Exercises without a duration work exactly as before.
+- When an exercise has both a duration and a deadline, the late penalty still applies relative to the deadline.
+- The transcript shows the time used by the student for each timed exercise.
 - A submission sent after the deadline day is marked as late.
 - A late submission loses 10% of its grade per started day of lateness, capped at 50% (the whole deadline day counts as on time).
 - The penalised grade is the one shown everywhere: correction, transcript and CSV export.

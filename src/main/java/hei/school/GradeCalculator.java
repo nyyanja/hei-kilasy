@@ -12,8 +12,10 @@ import java.time.temporal.ChronoUnit;
  * <p>A submission handed in after the deadline loses 10% of its grade per
  * started day of lateness, with a maximum penalty of 50%. The whole deadline
  * day counts as on time, so a submission made at 23:30 on the deadline day is
- * not penalised. This class is the single source of truth used by the
- * correction, the transcript and the CSV export.
+ * not penalised. A null deadline means the exercise has no deadline (for
+ * example a duration-only exercise), so no late penalty is applied. This class
+ * is the single source of truth used by the correction, the transcript and the
+ * CSV export.
  */
 public final class GradeCalculator {
 
@@ -29,6 +31,9 @@ public final class GradeCalculator {
      * Number of started days of lateness, or 0 when the submission is on time.
      */
     public static long lateDays(LocalDate deadline, LocalDateTime submittedAt) {
+        if (deadline == null) {
+            return 0L;
+        }
         long days = ChronoUnit.DAYS.between(deadline, submittedAt.toLocalDate());
         return Math.max(0L, days);
     }

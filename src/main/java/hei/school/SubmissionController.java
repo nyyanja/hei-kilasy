@@ -1,7 +1,9 @@
 package hei.school;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -61,8 +63,35 @@ public class SubmissionController {
             return ResponseEntity.status(409).body(Map.of("error", "Cet étudiant a déjà soumis cet exercice"));
         }
 
-        LocalDate deadline = ((java.sql.Date) exercises.get(0).get("deadline")).toLocalDate();
+        Map<String, Object> exercise = exercises.get(0);
+        java.sql.Date deadlineDate = (java.sql.Date) exercise.get("deadline");
+        LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
+        Integer durationMinutes = exercise.get("duration_minutes") == null ? null
+                : ((Number) exercise.get("duration_minutes")).intValue();
         LocalDateTime now = LocalDateTime.now();
+
+        LocalDateTime startedAt = null;
+        if (durationMinutes != null) {
+            List<Map<String, Object>> starts = jdbcTemplate.queryForList(
+                    "SELECT started_at FROM exercise_start WHERE exercise_id = ? AND student_id = ?",
+                    id, studentId);
+            if (starts.isEmpty()) {
+                return ResponseEntity.status(422).body(Map.of(
+                        "error", "Vous devez d'abord ouvrir l'exercice pour démarrer le décompte.",
+                        "exerciseId", id,
+                        "studentId", studentId));
+            }
+            startedAt = ((Timestamp) starts.get(0).get("started_at")).toLocalDateTime();
+            LocalDateTime endsAt = startedAt.plusMinutes(durationMinutes);
+            if (now.isAfter(endsAt)) {
+                return ResponseEntity.status(422).body(Map.of(
+                        "error", "Le temps imparti est écoulé : la soumission est refusée.",
+                        "startedAt", startedAt,
+                        "endsAt", endsAt,
+                        "durationMinutes", durationMinutes));
+            }
+        }
+
         boolean late = GradeCalculator.isLate(deadline, now);
 
         jdbcTemplate.update(
@@ -74,6 +103,13 @@ public class SubmissionController {
         result.put("id", submissionId);
         result.put("submittedAt", now);
         result.put("late", late);
+        if (durationMinutes != null && startedAt != null) {
+            long seconds = Math.max(0L, Duration.between(startedAt, now).getSeconds());
+            result.put("durationMinutes", durationMinutes);
+            result.put("timeUsedSeconds", seconds);
+            result.put("timeUsedMinutes", BigDecimal.valueOf(seconds)
+                    .divide(BigDecimal.valueOf(60), 1, RoundingMode.HALF_UP));
+        }
         result.put("message", late ? "Soumission enregistrée, mais en retard" : "Soumission enregistrée");
         return ResponseEntity.status(201).body(result);
     }
@@ -81,13 +117,17 @@ public class SubmissionController {
     @GetMapping("/submissions/{id}")
     public ResponseEntity<?> get(@PathVariable long id) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT s.*, e.title, e.deadline, e.max_points FROM submission s JOIN exercise e ON e.id = s.exercise_id WHERE s.id = ?",
+                "SELECT s.*, e.title, e.deadline, e.max_points, e.duration_minutes, es.started_at "
+                        + "FROM submission s JOIN exercise e ON e.id = s.exercise_id "
+                        + "LEFT JOIN exercise_start es ON es.exercise_id = s.exercise_id AND es.student_id = s.student_id "
+                        + "WHERE s.id = ?",
                 id);
         if (rows.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Soumission introuvable"));
         }
         Map<String, Object> row = rows.get(0);
-        LocalDate deadline = ((java.sql.Date) row.get("deadline")).toLocalDate();
+        java.sql.Date deadlineDate = (java.sql.Date) row.get("deadline");
+        LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
         LocalDateTime submittedAt = ((Timestamp) row.get("submitted_at")).toLocalDateTime();
 
         Map<String, Object> result = new HashMap<>();
@@ -97,6 +137,19 @@ public class SubmissionController {
         result.put("content", row.get("content"));
         result.put("repoUrl", row.get("repo_url"));
         result.put("submittedAt", submittedAt);
+        if (row.get("duration_minutes") != null) {
+            int durationMinutes = ((Number) row.get("duration_minutes")).intValue();
+            result.put("durationMinutes", durationMinutes);
+            Timestamp startedTimestamp = (Timestamp) row.get("started_at");
+            if (startedTimestamp != null) {
+                LocalDateTime startedAt = startedTimestamp.toLocalDateTime();
+                long seconds = Math.max(0L, Duration.between(startedAt, submittedAt).getSeconds());
+                result.put("startedAt", startedAt);
+                result.put("timeUsedSeconds", seconds);
+                result.put("timeUsedMinutes", BigDecimal.valueOf(seconds)
+                        .divide(BigDecimal.valueOf(60), 1, RoundingMode.HALF_UP));
+            }
+        }
         result.put("late", GradeCalculator.isLate(deadline, submittedAt));
         result.put("lateDays", GradeCalculator.lateDays(deadline, submittedAt));
         if (row.get("raw_points") != null) {
@@ -134,7 +187,8 @@ public class SubmissionController {
         jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
                 points, feedback, id);
 
-        LocalDate deadline = ((java.sql.Date) row.get("deadline")).toLocalDate();
+        java.sql.Date deadlineDate = (java.sql.Date) row.get("deadline");
+        LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
         LocalDateTime submittedAt = ((Timestamp) row.get("submitted_at")).toLocalDateTime();
         long lateDays = GradeCalculator.lateDays(deadline, submittedAt);
         boolean late = lateDays > 0;
