@@ -29,6 +29,9 @@ public class SubmissionController {
     @Autowired
     private JavaMailSender mailSender;
 
+    @Autowired
+    private SmsSender smsSender;
+
     @PostMapping("/exercises/{id}/submissions")
     public ResponseEntity<?> submit(@PathVariable long id, @RequestBody Map<String, Object> body) {
         if (body.get("studentId") == null) {
@@ -162,6 +165,25 @@ public class SubmissionController {
         mailSender.send(message);
         System.out.println("Email de note envoyé à " + row.get("email"));
 
+        // The SMS is a notification only: if the provider fails, the grade is
+        // already stored and must stay published. The failure is logged and
+        // does not bubble up to the caller.
+        boolean smsSent = false;
+        String phone = (String) row.get("phone");
+        if (phone != null && !phone.isBlank()) {
+            String smsText = "Votre note pour « " + title + " » est disponible : "
+                    + grade.toPlainString().replace('.', ',') + "/20.";
+            try {
+                smsSender.send(phone, smsText);
+                smsSent = true;
+            } catch (Exception ex) {
+                System.err.println("[SMS] Échec de l'envoi à " + phone
+                        + " pour « " + title + " » : " + ex);
+            }
+        } else {
+            System.out.println("[SMS] Aucun numéro enregistré pour " + row.get("email"));
+        }
+
         Map<String, Object> result = new HashMap<>();
         result.put("id", id);
         result.put("rawPoints", points);
@@ -170,6 +192,7 @@ public class SubmissionController {
         result.put("late", late);
         result.put("lateDays", lateDays);
         result.put("feedback", feedback);
+        result.put("smsSent", smsSent);
         return ResponseEntity.ok(result);
     }
 }

@@ -62,7 +62,7 @@ curl -X POST http://localhost:8080/exercises/4/submissions \
   -d '{"studentId": 2, "repoUrl": "https://github.com/bob/reservation-api"}'
 ```
 
-Grade a submission, then check the email received at http://localhost:8025:
+Grade a submission, then check the email at http://localhost:8025 and the simulated SMS in the application logs:
 
 ```bash
 curl -X PUT http://localhost:8080/submissions/5/grade \
@@ -85,3 +85,16 @@ curl http://localhost:8080/exports/grades.csv
 - A late submission loses 10% of its grade per started day of lateness, capped at 50% (the whole deadline day counts as on time).
 - The penalised grade is the one shown everywhere: correction, transcript and CSV export.
 - Points are entered on the exercise's scale (10, 20, 40…) and converted to a grade out of 20.
+- Publishing a grade sends an email and an SMS to the student's phone number.
+- The SMS provider is simulated by default: the message is written to the logs as `[SMS] ...`.
+- If the SMS cannot be sent, the grade is still published and the failure is logged.
+
+## SMS notifications
+
+The SMS provider is selected with `kilasy.sms.provider` (default `log`). The `log` provider writes the message to the console:
+
+```text
+[SMS] +261 34 00 000 02 : Votre note pour « Tri à bulles » est disponible : 14,4/20.
+```
+
+To test the failure path, start the application with `kilasy.sms.simulate-failure=true` (or `KILASY_SMS_SIMULATE_FAILURE=true`). The grade is still saved and returned; only the SMS notification fails.
