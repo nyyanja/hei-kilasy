@@ -38,7 +38,7 @@ public final class GradeCalculator {
     }
 
     public static boolean isLate(LocalDate deadline, LocalDateTime submittedAt) {
-        return lateDays(deadline, submittedAt) > 0;
+        return new FixedDeadline(deadline).isLate(submittedAt);
     }
 
     /**

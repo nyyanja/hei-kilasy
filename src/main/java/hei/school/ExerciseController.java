@@ -147,7 +147,7 @@ public class ExerciseController {
                 "SELECT started_at FROM exercise_start WHERE exercise_id = ? AND student_id = ?",
                 id, studentId);
         LocalDateTime startedAt = ((Timestamp) startRow.get("started_at")).toLocalDateTime();
-        LocalDateTime endsAt = startedAt.plusMinutes(exercise.getDurationMinutes());
+        LocalDateTime endsAt = new TimeLimit(startedAt, exercise.getDurationMinutes()).endsAt();
         long remainingSeconds = Math.max(0L, Duration.between(LocalDateTime.now(), endsAt).getSeconds());
 
         return ResponseEntity.status(insertedRows == 0 ? 200 : 201)
@@ -163,7 +163,9 @@ public class ExerciseController {
         exercise.setDescription(resultSet.getString("description"));
         exercise.setMaxPoints(resultSet.getDouble("max_points"));
         Date deadline = resultSet.getDate("deadline");
-        exercise.setDeadline(deadline == null ? null : deadline.toLocalDate());
+        LocalDate localDeadline = deadline == null ? null : deadline.toLocalDate();
+        exercise.setDeadline(localDeadline);
+        exercise.setSubmissionWindow(new FixedDeadline(localDeadline));
         int durationMinutes = resultSet.getInt("duration_minutes");
         exercise.setDurationMinutes(resultSet.wasNull() ? null : durationMinutes);
         return exercise;

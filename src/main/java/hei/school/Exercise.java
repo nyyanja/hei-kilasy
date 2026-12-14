@@ -11,6 +11,7 @@ public class Exercise {
     private double maxPoints;
     private LocalDate deadline;
     private Integer durationMinutes;
+    private SubmissionWindow submissionWindow;
 
     public Long getId() {
         return id;
@@ -66,5 +67,13 @@ public class Exercise {
 
     public void setDurationMinutes(Integer durationMinutes) {
         this.durationMinutes = durationMinutes;
+    }
+
+    public SubmissionWindow getSubmissionWindow() {
+        return submissionWindow;
+    }
+
+    public void setSubmissionWindow(SubmissionWindow submissionWindow) {
+        this.submissionWindow = submissionWindow;
     }
 }

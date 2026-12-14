@@ -83,12 +83,12 @@ public class SubmissionController {
                         "studentId", studentId));
             }
             startedAt = ((Timestamp) startRows.get(0).get("started_at")).toLocalDateTime();
-            LocalDateTime endsAt = startedAt.plusMinutes(durationMinutes);
-            if (submittedAt.isAfter(endsAt)) {
+            TimeLimit timeLimit = new TimeLimit(startedAt, durationMinutes);
+            if (timeLimit.isLate(submittedAt)) {
                 return ResponseEntity.status(422).body(Map.of(
                         "error", "Le temps imparti est écoulé : la soumission est refusée.",
                         "startedAt", startedAt,
-                        "endsAt", endsAt,
+                        "endsAt", timeLimit.endsAt(),
                         "durationMinutes", durationMinutes));
             }
         }
