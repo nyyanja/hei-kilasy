@@ -186,17 +186,13 @@ public class SubmissionController {
             return pointsError.get();
         }
 
+        GradeBreakdown breakdown = calculateGrade(submissionRow, points);
+        BigDecimal grade = breakdown.grade();
+        long lateDays = breakdown.lateDays();
+        boolean late = breakdown.late();
+
         jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
                 points, feedback, id);
-
-        java.sql.Date deadlineDate = (java.sql.Date) submissionRow.get("deadline");
-        LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
-        LocalDateTime submittedAt = ((Timestamp) submissionRow.get("submitted_at")).toLocalDateTime();
-        long lateDays = GradeCalculator.lateDays(deadline, submittedAt);
-        boolean late = lateDays > 0;
-        BigDecimal rawPoints = BigDecimal.valueOf(points);
-        BigDecimal maxPoints = (BigDecimal) submissionRow.get("max_points");
-        BigDecimal grade = GradeCalculator.gradeOutOf20(rawPoints, maxPoints, deadline, submittedAt);
 
         // notify the student by email
         String fullName = (String) submissionRow.get("full_name");
@@ -250,6 +246,21 @@ public class SubmissionController {
         result.put("feedback", feedback);
         result.put("smsSent", smsSent);
         return ResponseEntity.ok(result);
+    }
+
+    private GradeBreakdown calculateGrade(Map<String, Object> submissionRow, double points) {
+        java.sql.Date deadlineDate = (java.sql.Date) submissionRow.get("deadline");
+        LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
+        LocalDateTime submittedAt = ((Timestamp) submissionRow.get("submitted_at")).toLocalDateTime();
+        long lateDays = GradeCalculator.lateDays(deadline, submittedAt);
+        boolean late = lateDays > 0;
+        BigDecimal rawPoints = BigDecimal.valueOf(points);
+        BigDecimal maxPoints = (BigDecimal) submissionRow.get("max_points");
+        BigDecimal grade = GradeCalculator.gradeOutOf20(rawPoints, maxPoints, deadline, submittedAt);
+        return new GradeBreakdown(grade, lateDays, late);
+    }
+
+    private record GradeBreakdown(BigDecimal grade, long lateDays, boolean late) {
     }
 
     private Optional<ResponseEntity<?>> validateGradeRequest(Map<String, Object> body) {
