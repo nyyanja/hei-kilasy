@@ -26,6 +26,9 @@ class SubmissionControllerCharacterizationTest {
     @Mock
     private GradingService gradingService;
 
+    @Mock
+    private SubmissionDetailsQuery submissionDetails;
+
     @InjectMocks
     private SubmissionController controller;
 

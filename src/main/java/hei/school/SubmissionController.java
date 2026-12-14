@@ -32,6 +32,9 @@ public class SubmissionController {
     @Autowired
     private GradingService gradingService;
 
+    @Autowired
+    private SubmissionDetailsQuery submissionDetails;
+
     @PostMapping("/exercises/{id}/submissions")
     public ResponseEntity<?> submit(@PathVariable long id, @RequestBody Map<String, Object> body) {
         if (body.get("studentId") == null) {
@@ -111,52 +114,36 @@ public class SubmissionController {
 
     @GetMapping("/submissions/{id}")
     public ResponseEntity<?> get(@PathVariable long id) {
-        List<Map<String, Object>> submissionRows = jdbcTemplate.queryForList(
-                "SELECT s.*, e.title, e.deadline, e.max_points, e.duration_minutes, es.started_at "
-                        + "FROM submission s JOIN exercise e ON e.id = s.exercise_id "
-                        + "LEFT JOIN exercise_start es ON es.exercise_id = s.exercise_id AND es.student_id = s.student_id "
-                        + "WHERE s.id = ?",
-                id);
-        if (submissionRows.isEmpty()) {
+        Optional<SubmissionView> found = submissionDetails.findDetailsById(id);
+        if (found.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Soumission introuvable"));
         }
-        Map<String, Object> submissionRow = submissionRows.get(0);
-        java.sql.Date deadlineDate = (java.sql.Date) submissionRow.get("deadline");
-        LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
-        LocalDateTime submittedAt = ((Timestamp) submissionRow.get("submitted_at")).toLocalDateTime();
-
-        Integer durationMinutes = null;
-        LocalDateTime startedAt = null;
+        SubmissionView view = found.get();
+        LocalDate deadline = view.deadline();
+        LocalDateTime submittedAt = view.submittedAt();
+        LocalDateTime startedAt = view.startedAt();
         Long timeUsedSeconds = null;
         BigDecimal timeUsedMinutes = null;
-        if (submissionRow.get("duration_minutes") != null) {
-            durationMinutes = ((Number) submissionRow.get("duration_minutes")).intValue();
-            Timestamp startedTimestamp = (Timestamp) submissionRow.get("started_at");
-            if (startedTimestamp != null) {
-                startedAt = startedTimestamp.toLocalDateTime();
-                timeUsedSeconds = Math.max(0L, Duration.between(startedAt, submittedAt).getSeconds());
-                timeUsedMinutes = BigDecimal.valueOf(timeUsedSeconds)
-                        .divide(BigDecimal.valueOf(SECONDS_PER_MINUTE), TIME_USED_DECIMALS, RoundingMode.HALF_UP);
-            }
+        if (view.durationMinutes() != null && startedAt != null) {
+            timeUsedSeconds = Math.max(0L, Duration.between(startedAt, submittedAt).getSeconds());
+            timeUsedMinutes = BigDecimal.valueOf(timeUsedSeconds)
+                    .divide(BigDecimal.valueOf(SECONDS_PER_MINUTE), TIME_USED_DECIMALS, RoundingMode.HALF_UP);
         }
         Double rawPoints = null;
         Double grade = null;
-        String feedback = null;
-        if (submissionRow.get("raw_points") != null) {
-            BigDecimal rawPointsValue = (BigDecimal) submissionRow.get("raw_points");
-            BigDecimal maxPoints = (BigDecimal) submissionRow.get("max_points");
-            rawPoints = rawPointsValue.doubleValue();
-            grade = GradeCalculator.gradeOutOf20(rawPointsValue, maxPoints, deadline, submittedAt).doubleValue();
-            feedback = (String) submissionRow.get("feedback");
+        if (view.rawPoints() != null) {
+            rawPoints = view.rawPoints().doubleValue();
+            grade = GradeCalculator.gradeOutOf20(
+                    view.rawPoints(), view.maxPoints(), deadline, submittedAt).doubleValue();
         }
         return ResponseEntity.ok(new SubmissionDetail(
-                ((Number) submissionRow.get("id")).longValue(),
-                (String) submissionRow.get("title"),
-                ((Number) submissionRow.get("student_id")).longValue(),
-                (String) submissionRow.get("content"),
-                (String) submissionRow.get("repo_url"),
+                view.id(),
+                view.title(),
+                view.studentId(),
+                view.content(),
+                view.repoUrl(),
                 submittedAt,
-                durationMinutes,
+                view.durationMinutes(),
                 startedAt,
                 timeUsedSeconds,
                 timeUsedMinutes,
@@ -164,7 +151,7 @@ public class SubmissionController {
                 GradeCalculator.lateDays(deadline, submittedAt),
                 rawPoints,
                 grade,
-                feedback));
+                view.feedback()));
     }
 
     @PutMapping("/submissions/{id}/grade")
