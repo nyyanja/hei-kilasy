@@ -181,8 +181,9 @@ public class SubmissionController {
         }
         Map<String, Object> submissionRow = submission.get();
         double maxPointsValue = ((BigDecimal) submissionRow.get("max_points")).doubleValue();
-        if (points < 0 || points > maxPointsValue) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Les points doivent être entre 0 et " + maxPointsValue));
+        Optional<ResponseEntity<?>> pointsError = validatePoints(points, maxPointsValue);
+        if (pointsError.isPresent()) {
+            return pointsError.get();
         }
 
         jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
@@ -254,6 +255,14 @@ public class SubmissionController {
     private Optional<ResponseEntity<?>> validateGradeRequest(Map<String, Object> body) {
         if (body.get("points") == null) {
             return Optional.of(ResponseEntity.badRequest().body(Map.of("error", "points est obligatoire")));
+        }
+        return Optional.empty();
+    }
+
+    private Optional<ResponseEntity<?>> validatePoints(double points, double maxPointsValue) {
+        if (points < 0 || points > maxPointsValue) {
+            return Optional.of(ResponseEntity.badRequest()
+                    .body(Map.of("error", "Les points doivent être entre 0 et " + maxPointsValue)));
         }
         return Optional.empty();
     }
