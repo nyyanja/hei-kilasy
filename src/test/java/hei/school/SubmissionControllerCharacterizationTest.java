@@ -59,13 +59,13 @@ class SubmissionControllerCharacterizationTest {
                 Map.<String, Object>of("points", 16, "feedback", "Bon travail."));
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
-        Map<String, Object> body = body(response);
-        assertThat(body.get("grade")).isEqualTo(14.4);
-        assertThat(body.get("late")).isEqualTo(true);
-        assertThat(body.get("lateDays")).isEqualTo(1L);
-        assertThat(body.get("smsSent")).isEqualTo(true);
-        assertThat(body.get("rawPoints")).isEqualTo(16.0);
-        assertThat(body.get("maxPoints")).isEqualTo(20.0);
+        GradeResult body = body(response);
+        assertThat(body.grade()).isEqualTo(14.4);
+        assertThat(body.late()).isEqualTo(true);
+        assertThat(body.lateDays()).isEqualTo(1L);
+        assertThat(body.smsSent()).isEqualTo(true);
+        assertThat(body.rawPoints()).isEqualTo(16.0);
+        assertThat(body.maxPoints()).isEqualTo(20.0);
 
         ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(mail.capture());
@@ -90,10 +90,10 @@ class SubmissionControllerCharacterizationTest {
         ResponseEntity<?> response = controller.grade(2L,
                 Map.<String, Object>of("points", 16, "feedback", "Bien."));
 
-        Map<String, Object> body = body(response);
-        assertThat(body.get("grade")).isEqualTo(16.0);
-        assertThat(body.get("late")).isEqualTo(false);
-        assertThat(body.get("lateDays")).isEqualTo(0L);
+        GradeResult body = body(response);
+        assertThat(body.grade()).isEqualTo(16.0);
+        assertThat(body.late()).isEqualTo(false);
+        assertThat(body.lateDays()).isEqualTo(0L);
 
         ArgumentCaptor<SimpleMailMessage> mail = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(mail.capture());
@@ -109,9 +109,9 @@ class SubmissionControllerCharacterizationTest {
         ResponseEntity<?> response = controller.grade(2L, Map.<String, Object>of("points", 16));
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
-        Map<String, Object> body = body(response);
-        assertThat(body.get("grade")).isEqualTo(14.4);
-        assertThat(body.get("smsSent")).isEqualTo(false);
+        GradeResult body = body(response);
+        assertThat(body.grade()).isEqualTo(14.4);
+        assertThat(body.smsSent()).isEqualTo(false);
         verify(mailSender).send(any(SimpleMailMessage.class));
     }
 
@@ -163,8 +163,8 @@ class SubmissionControllerCharacterizationTest {
 
         ResponseEntity<?> response = controller.grade(2L, Map.<String, Object>of("points", 16));
 
-        Map<String, Object> body = body(response);
-        assertThat(body.get("smsSent")).isEqualTo(false);
+        GradeResult body = body(response);
+        assertThat(body.smsSent()).isEqualTo(false);
         verifyNoInteractions(smsSender);
         verify(mailSender).send(any(SimpleMailMessage.class));
     }
@@ -174,9 +174,8 @@ class SubmissionControllerCharacterizationTest {
                 .thenReturn(List.of(row));
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> body(ResponseEntity<?> response) {
-        return (Map<String, Object>) response.getBody();
+    private GradeResult body(ResponseEntity<?> response) {
+        return (GradeResult) response.getBody();
     }
 
     private Map<String, Object> submissionRow() {

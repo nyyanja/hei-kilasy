@@ -196,19 +196,11 @@ public class SubmissionController {
         return ResponseEntity.ok(gradeResponse(id, points, maxPointsValue, grade, late, lateDays, feedback, smsSent));
     }
 
-    private Map<String, Object> gradeResponse(long submissionId, double points, double maxPoints,
-                                              BigDecimal grade, boolean late, long lateDays,
-                                              String feedback, boolean smsSent) {
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", submissionId);
-        result.put("rawPoints", points);
-        result.put("maxPoints", maxPoints);
-        result.put("grade", grade.doubleValue());
-        result.put("late", late);
-        result.put("lateDays", lateDays);
-        result.put("feedback", feedback);
-        result.put("smsSent", smsSent);
-        return result;
+    private GradeResult gradeResponse(long submissionId, double points, double maxPoints,
+                                      BigDecimal grade, boolean late, long lateDays,
+                                      String feedback, boolean smsSent) {
+        return new GradeResult(submissionId, points, maxPoints, grade.doubleValue(),
+                late, lateDays, feedback, smsSent);
     }
 
     private boolean notifyStudent(Map<String, Object> submissionRow, BigDecimal grade,
