@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,10 +54,14 @@ public class ExerciseController {
         }
 
         LocalDate deadline = null;
-        if (body.get("deadline") != null) {
+        Object deadlineValue = body.get("deadline");
+        if (deadlineValue != null) {
+            if (!(deadlineValue instanceof String deadlineText)) {
+                return ResponseEntity.badRequest().body(Map.of("error", "L'échéance doit être au format AAAA-MM-JJ"));
+            }
             try {
-                deadline = LocalDate.parse((String) body.get("deadline"));
-            } catch (Exception ex) {
+                deadline = LocalDate.parse(deadlineText);
+            } catch (DateTimeParseException ex) {
                 return ResponseEntity.badRequest().body(Map.of("error", "L'échéance doit être au format AAAA-MM-JJ"));
             }
             if (deadline.isBefore(LocalDate.now())) {

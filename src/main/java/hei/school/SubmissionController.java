@@ -246,7 +246,7 @@ public class SubmissionController {
             try {
                 smsSender.send(phone, smsText);
                 smsSent = true;
-            } catch (Exception ex) {
+            } catch (RuntimeException ex) {
                 System.err.println("[SMS] Échec de l'envoi à " + phone
                         + " pour « " + title + " » : " + ex);
             }
