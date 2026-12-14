@@ -19,7 +19,6 @@ import java.time.temporal.ChronoUnit;
  */
 public final class GradeCalculator {
 
-    private static final BigDecimal MAX_GRADE = new BigDecimal("20");
     private static final BigDecimal PENALTY_PER_DAY = new BigDecimal("0.10");
     private static final BigDecimal MAX_PENALTY = new BigDecimal("0.50");
     private static final BigDecimal ONE = BigDecimal.ONE;
@@ -59,9 +58,7 @@ public final class GradeCalculator {
      */
     public static BigDecimal gradeOutOf20(BigDecimal rawPoints, BigDecimal maxPoints,
                                           LocalDate deadline, LocalDateTime submittedAt) {
-        BigDecimal baseGrade = rawPoints
-                .multiply(MAX_GRADE)
-                .divide(maxPoints, 1, RoundingMode.HALF_UP);
+        BigDecimal baseGrade = Grades.outOf20(rawPoints, maxPoints);
         BigDecimal factor = ONE.subtract(penaltyRate(lateDays(deadline, submittedAt)));
         BigDecimal grade = baseGrade.multiply(factor).setScale(1, RoundingMode.HALF_UP);
         return grade.max(BigDecimal.ZERO);
