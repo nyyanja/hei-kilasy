@@ -10,6 +10,5 @@ public record GradeResult(
         double grade,
         boolean late,
         long lateDays,
-        String feedback,
-        boolean smsSent) {
+        String feedback) {
 }

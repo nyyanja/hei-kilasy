@@ -6,18 +6,13 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class SubmissionController {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(SubmissionController.class);
     private static final long SECONDS_PER_MINUTE = 60L;
     private static final int TIME_USED_DECIMALS = 1;
 
@@ -36,10 +30,7 @@ public class SubmissionController {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private JavaMailSender mailSender;
-
-    @Autowired
-    private SmsSender smsSender;
+    private GradingService gradingService;
 
     @PostMapping("/exercises/{id}/submissions")
     public ResponseEntity<?> submit(@PathVariable long id, @RequestBody Map<String, Object> body) {
@@ -184,104 +175,14 @@ public class SubmissionController {
         }
         double points = ((Number) body.get("points")).doubleValue();
         String feedback = (String) body.get("feedback");
-
-        Optional<Map<String, Object>> submission = findSubmissionForGrade(id);
-        if (submission.isEmpty()) {
-            return ResponseEntity.status(404).body(Map.of("error", "Soumission introuvable"));
-        }
-        Map<String, Object> submissionRow = submission.get();
-        double maxPointsValue = ((BigDecimal) submissionRow.get("max_points")).doubleValue();
-        Optional<ResponseEntity<?>> pointsError = validatePoints(points, maxPointsValue);
-        if (pointsError.isPresent()) {
-            return pointsError.get();
-        }
-
-        GradeBreakdown breakdown = calculateGrade(submissionRow, points);
-        BigDecimal grade = breakdown.grade();
-        long lateDays = breakdown.lateDays();
-        boolean late = breakdown.late();
-
-        persistGrade(id, points, feedback);
-        boolean smsSent = notifyStudent(submissionRow, grade, late, lateDays, feedback);
-        return ResponseEntity.ok(gradeResponse(id, points, maxPointsValue, grade, late, lateDays, feedback, smsSent));
-    }
-
-    private GradeResult gradeResponse(long submissionId, double points, double maxPoints,
-                                      BigDecimal grade, boolean late, long lateDays,
-                                      String feedback, boolean smsSent) {
-        return new GradeResult(submissionId, points, maxPoints, grade.doubleValue(),
-                late, lateDays, feedback, smsSent);
-    }
-
-    private boolean notifyStudent(Map<String, Object> submissionRow, BigDecimal grade,
-                                  boolean late, long lateDays, String feedback) {
-        // notify the student by email
-        String fullName = (String) submissionRow.get("full_name");
-        String firstName = fullName.split(" ")[0];
-        String title = (String) submissionRow.get("title");
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom("notes@kilasy.test");
-        message.setTo((String) submissionRow.get("email"));
-        message.setSubject("Kilasy : nouvelle note pour " + title);
-        String text = "Bonjour " + firstName + ",\n\n"
-                + "Ta note pour « " + title + " » est disponible : " + grade + "/20.\n";
-        if (late) {
-            text += "\nUne pénalité de retard de "
-                    + GradeCalculator.penaltyRate(lateDays).movePointRight(2).stripTrailingZeros().toPlainString()
-                    + " % a été appliquée (" + lateDays + " jour(s) de retard).\n";
-        }
-        if (feedback != null && !feedback.isBlank()) {
-            text += "\nCommentaire de l'enseignant : " + feedback + "\n";
-        }
-        text += "\nL'équipe Kilasy";
-        message.setText(text);
-        // Email is a notification only: an unavailable mail server must never
-        // make the already stored grade fail to be returned.
         try {
-            mailSender.send(message);
-            LOGGER.info("Email de note envoyé à {}", submissionRow.get("email"));
-        } catch (RuntimeException ex) {
-            LOGGER.warn("Échec de l'envoi de l'email de note à {}", submissionRow.get("email"), ex);
+            return ResponseEntity.ok(gradingService.grade(id, points, feedback));
+        } catch (SubmissionNotFoundException ex) {
+            return ResponseEntity.status(404).body(Map.of("error", "Soumission introuvable"));
+        } catch (InvalidPointsException ex) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Les points doivent être entre 0 et " + ex.maxPoints()));
         }
-
-        // The SMS is a notification only: if the provider fails, the grade is
-        // already stored and must stay published. The failure is logged and
-        // does not bubble up to the caller.
-        boolean smsSent = false;
-        String phone = (String) submissionRow.get("phone");
-        if (phone != null && !phone.isBlank()) {
-            String smsText = "Votre note pour « " + title + " » est disponible : "
-                    + grade.toPlainString().replace('.', ',') + "/20.";
-            try {
-                smsSender.send(phone, smsText);
-                smsSent = true;
-            } catch (RuntimeException ex) {
-                LOGGER.warn("Échec de l'envoi du SMS à {} pour « {} »", phone, title, ex);
-            }
-        } else {
-            LOGGER.info("Aucun numéro enregistré pour {}", submissionRow.get("email"));
-        }
-        return smsSent;
-    }
-
-    private void persistGrade(long submissionId, double points, String feedback) {
-        jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
-                points, feedback, submissionId);
-    }
-
-    private GradeBreakdown calculateGrade(Map<String, Object> submissionRow, double points) {
-        java.sql.Date deadlineDate = (java.sql.Date) submissionRow.get("deadline");
-        LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
-        LocalDateTime submittedAt = ((Timestamp) submissionRow.get("submitted_at")).toLocalDateTime();
-        long lateDays = GradeCalculator.lateDays(deadline, submittedAt);
-        boolean late = lateDays > 0;
-        BigDecimal rawPoints = BigDecimal.valueOf(points);
-        BigDecimal maxPoints = (BigDecimal) submissionRow.get("max_points");
-        BigDecimal grade = GradeCalculator.gradeOutOf20(rawPoints, maxPoints, deadline, submittedAt);
-        return new GradeBreakdown(grade, lateDays, late);
-    }
-
-    private record GradeBreakdown(BigDecimal grade, long lateDays, boolean late) {
     }
 
     private Optional<ResponseEntity<?>> validateGradeRequest(Map<String, Object> body) {
@@ -289,22 +190,5 @@ public class SubmissionController {
             return Optional.of(ResponseEntity.badRequest().body(Map.of("error", "points est obligatoire")));
         }
         return Optional.empty();
-    }
-
-    private Optional<ResponseEntity<?>> validatePoints(double points, double maxPointsValue) {
-        if (points < 0 || points > maxPointsValue) {
-            return Optional.of(ResponseEntity.badRequest()
-                    .body(Map.of("error", "Les points doivent être entre 0 et " + maxPointsValue)));
-        }
-        return Optional.empty();
-    }
-
-    private Optional<Map<String, Object>> findSubmissionForGrade(long submissionId) {
-        List<Map<String, Object>> submissionRows = jdbcTemplate.queryForList(
-                "SELECT s.*, e.title, e.deadline, e.max_points, st.full_name, st.email, st.phone "
-                        + "FROM submission s JOIN exercise e ON e.id = s.exercise_id JOIN student st ON st.id = s.student_id "
-                        + "WHERE s.id = ?",
-                submissionId);
-        return submissionRows.stream().findFirst();
     }
 }
