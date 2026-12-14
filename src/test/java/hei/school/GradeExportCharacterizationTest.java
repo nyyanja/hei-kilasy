@@ -18,15 +18,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * Characterization tests for the registrar CSV export. They freeze the exact
+ * Characterization tests for the registrar CSV content. They freeze the exact
  * header, the semicolon separator and the French decimal comma.
  */
 @ExtendWith(MockitoExtension.class)
-class CsvExportCharacterizationTest {
+class GradeExportCharacterizationTest {
 
     private static final String HEADER =
             "reference;etudiant;email;promotion;exercice;echeance;soumis_le;en_retard;note_sur_20\n";
@@ -35,10 +34,10 @@ class CsvExportCharacterizationTest {
     private JdbcTemplate jdbcTemplate;
 
     @InjectMocks
-    private CsvExport csvExport;
+    private GradeExport gradeExport;
 
     @Test
-    void export_lateSubmission_usesFrenchDecimalCommaAndLateFlag() {
+    void toCsv_lateSubmission_usesFrenchDecimalCommaAndLateFlag() {
         Map<String, Object> row = submissionRow("STD24002", "Bob", "L3-A", "Tri à bulles");
         row.put("deadline", Date.valueOf(LocalDate.of(2026, 11, 10)));
         row.put("submitted_at", Timestamp.valueOf(LocalDateTime.of(2026, 11, 11, 2, 0)));
@@ -46,20 +45,16 @@ class CsvExportCharacterizationTest {
         row.put("max_points", new BigDecimal("20"));
         givenRows(row);
 
-        ResponseEntity<String> response = csvExport.export();
+        String csv = gradeExport.toCsv();
 
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
-        assertThat(response.getHeaders().getContentType().toString()).contains("text/csv");
-        assertThat(response.getHeaders().getContentDisposition().getFilename())
-                .isEqualTo("notes-kilasy.csv");
-        assertThat(response.getBody())
+        assertThat(csv)
                 .startsWith(HEADER)
                 .contains("STD24002;Bob;bob@etu.kilasy.test;L3-A;Tri à bulles;"
                         + "2026-11-10;2026-11-11 02:00:00.0;oui;14,4\n");
     }
 
     @Test
-    void export_timedExerciseWithNoDeadline_leavesDeadlineEmpty() {
+    void toCsv_timedExerciseWithNoDeadline_leavesDeadlineEmpty() {
         Map<String, Object> row = submissionRow("STD24005", "Emma", "L3-B",
                 "Recherche dichotomique minutée");
         row.put("deadline", null);
@@ -68,15 +63,15 @@ class CsvExportCharacterizationTest {
         row.put("max_points", new BigDecimal("20"));
         givenRows(row);
 
-        ResponseEntity<String> response = csvExport.export();
+        String csv = gradeExport.toCsv();
 
-        assertThat(response.getBody()).contains(
+        assertThat(csv).contains(
                 "STD24005;Emma;emma@etu.kilasy.test;L3-B;Recherche dichotomique minutée;"
                         + ";2026-12-14 10:12:00.0;non;16,0\n");
     }
 
     @Test
-    void export_ungradedSubmission_leavesGradeEmpty() {
+    void toCsv_ungradedSubmission_leavesGradeEmpty() {
         Map<String, Object> row = submissionRow("STD24006", "Felix", "L3-B", "Tri à bulles");
         row.put("deadline", Date.valueOf(LocalDate.of(2026, 11, 10)));
         row.put("submitted_at", Timestamp.valueOf(LocalDateTime.of(2026, 11, 10, 23, 30)));
@@ -84,9 +79,9 @@ class CsvExportCharacterizationTest {
         row.put("max_points", new BigDecimal("20"));
         givenRows(row);
 
-        ResponseEntity<String> response = csvExport.export();
+        String csv = gradeExport.toCsv();
 
-        assertThat(response.getBody()).contains(
+        assertThat(csv).contains(
                 "STD24006;Felix;felix@etu.kilasy.test;L3-B;Tri à bulles;"
                         + "2026-11-10;2026-11-10 23:30:00.0;non;\n");
     }
