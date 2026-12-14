@@ -103,19 +103,16 @@ public class SubmissionController {
                 id, studentId, content, repoUrl, Timestamp.valueOf(submittedAt));
         Long submissionId = jdbcTemplate.queryForObject("SELECT max(id) FROM submission", Long.class);
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", submissionId);
-        result.put("submittedAt", submittedAt);
-        result.put("late", late);
+        Long timeUsedSeconds = null;
+        BigDecimal timeUsedMinutes = null;
         if (durationMinutes != null && startedAt != null) {
-            long timeUsedSeconds = Math.max(0L, Duration.between(startedAt, submittedAt).getSeconds());
-            result.put("durationMinutes", durationMinutes);
-            result.put("timeUsedSeconds", timeUsedSeconds);
-            result.put("timeUsedMinutes", BigDecimal.valueOf(timeUsedSeconds)
-                    .divide(BigDecimal.valueOf(SECONDS_PER_MINUTE), TIME_USED_DECIMALS, RoundingMode.HALF_UP));
+            timeUsedSeconds = Math.max(0L, Duration.between(startedAt, submittedAt).getSeconds());
+            timeUsedMinutes = BigDecimal.valueOf(timeUsedSeconds)
+                    .divide(BigDecimal.valueOf(SECONDS_PER_MINUTE), TIME_USED_DECIMALS, RoundingMode.HALF_UP);
         }
-        result.put("message", late ? "Soumission enregistrée, mais en retard" : "Soumission enregistrée");
-        return ResponseEntity.status(201).body(result);
+        String message = late ? "Soumission enregistrée, mais en retard" : "Soumission enregistrée";
+        return ResponseEntity.status(201).body(new SubmissionAccepted(
+                submissionId, submittedAt, late, durationMinutes, timeUsedSeconds, timeUsedMinutes, message));
     }
 
     @GetMapping("/submissions/{id}")
@@ -134,36 +131,46 @@ public class SubmissionController {
         LocalDate deadline = deadlineDate == null ? null : deadlineDate.toLocalDate();
         LocalDateTime submittedAt = ((Timestamp) submissionRow.get("submitted_at")).toLocalDateTime();
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", submissionRow.get("id"));
-        result.put("exercise", submissionRow.get("title"));
-        result.put("studentId", submissionRow.get("student_id"));
-        result.put("content", submissionRow.get("content"));
-        result.put("repoUrl", submissionRow.get("repo_url"));
-        result.put("submittedAt", submittedAt);
+        Integer durationMinutes = null;
+        LocalDateTime startedAt = null;
+        Long timeUsedSeconds = null;
+        BigDecimal timeUsedMinutes = null;
         if (submissionRow.get("duration_minutes") != null) {
-            int durationMinutes = ((Number) submissionRow.get("duration_minutes")).intValue();
-            result.put("durationMinutes", durationMinutes);
+            durationMinutes = ((Number) submissionRow.get("duration_minutes")).intValue();
             Timestamp startedTimestamp = (Timestamp) submissionRow.get("started_at");
             if (startedTimestamp != null) {
-                LocalDateTime startedAt = startedTimestamp.toLocalDateTime();
-                long timeUsedSeconds = Math.max(0L, Duration.between(startedAt, submittedAt).getSeconds());
-                result.put("startedAt", startedAt);
-                result.put("timeUsedSeconds", timeUsedSeconds);
-                result.put("timeUsedMinutes", BigDecimal.valueOf(timeUsedSeconds)
-                        .divide(BigDecimal.valueOf(SECONDS_PER_MINUTE), TIME_USED_DECIMALS, RoundingMode.HALF_UP));
+                startedAt = startedTimestamp.toLocalDateTime();
+                timeUsedSeconds = Math.max(0L, Duration.between(startedAt, submittedAt).getSeconds());
+                timeUsedMinutes = BigDecimal.valueOf(timeUsedSeconds)
+                        .divide(BigDecimal.valueOf(SECONDS_PER_MINUTE), TIME_USED_DECIMALS, RoundingMode.HALF_UP);
             }
         }
-        result.put("late", GradeCalculator.isLate(deadline, submittedAt));
-        result.put("lateDays", GradeCalculator.lateDays(deadline, submittedAt));
+        Double rawPoints = null;
+        Double grade = null;
+        String feedback = null;
         if (submissionRow.get("raw_points") != null) {
-            BigDecimal rawPoints = (BigDecimal) submissionRow.get("raw_points");
+            BigDecimal rawPointsValue = (BigDecimal) submissionRow.get("raw_points");
             BigDecimal maxPoints = (BigDecimal) submissionRow.get("max_points");
-            result.put("rawPoints", rawPoints.doubleValue());
-            result.put("grade", GradeCalculator.gradeOutOf20(rawPoints, maxPoints, deadline, submittedAt).doubleValue());
-            result.put("feedback", submissionRow.get("feedback"));
+            rawPoints = rawPointsValue.doubleValue();
+            grade = GradeCalculator.gradeOutOf20(rawPointsValue, maxPoints, deadline, submittedAt).doubleValue();
+            feedback = (String) submissionRow.get("feedback");
         }
-        return ResponseEntity.ok(result);
+        return ResponseEntity.ok(new SubmissionDetail(
+                ((Number) submissionRow.get("id")).longValue(),
+                (String) submissionRow.get("title"),
+                ((Number) submissionRow.get("student_id")).longValue(),
+                (String) submissionRow.get("content"),
+                (String) submissionRow.get("repo_url"),
+                submittedAt,
+                durationMinutes,
+                startedAt,
+                timeUsedSeconds,
+                timeUsedMinutes,
+                GradeCalculator.isLate(deadline, submittedAt),
+                GradeCalculator.lateDays(deadline, submittedAt),
+                rawPoints,
+                grade,
+                feedback));
     }
 
     @PutMapping("/submissions/{id}/grade")

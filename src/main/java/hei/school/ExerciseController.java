@@ -95,14 +95,9 @@ public class ExerciseController {
                 deadline == null ? null : Date.valueOf(deadline), durationMinutes);
         Long id = jdbcTemplate.queryForObject("SELECT max(id) FROM exercise", Long.class);
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", id);
-        result.put("title", title);
-        result.put("maxPoints", maxPoints);
-        result.put("deadline", deadline);
-        result.put("durationMinutes", durationMinutes);
         System.out.println("Nouvel exercice créé : " + title + " (id " + id + ")");
-        return ResponseEntity.status(201).body(result);
+        return ResponseEntity.status(201)
+                .body(new ExerciseCreated(id, title, maxPoints, deadline, durationMinutes));
     }
 
     @PostMapping("/exercises/{id}/start")
@@ -147,15 +142,9 @@ public class ExerciseController {
         LocalDateTime endsAt = startedAt.plusMinutes(exercise.getDurationMinutes());
         long remainingSeconds = Math.max(0L, Duration.between(LocalDateTime.now(), endsAt).getSeconds());
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("exerciseId", id);
-        result.put("studentId", studentId);
-        result.put("durationMinutes", exercise.getDurationMinutes());
-        result.put("startedAt", startedAt);
-        result.put("endsAt", endsAt);
-        result.put("remainingSeconds", remainingSeconds);
-        result.put("alreadyStarted", insertedRows == 0);
-        return ResponseEntity.status(insertedRows == 0 ? 200 : 201).body(result);
+        return ResponseEntity.status(insertedRows == 0 ? 200 : 201)
+                .body(new ExerciseStarted(id, studentId, exercise.getDurationMinutes(),
+                        startedAt, endsAt, remainingSeconds, insertedRows == 0));
     }
 
     private Exercise mapExercise(ResultSet resultSet) throws SQLException {
