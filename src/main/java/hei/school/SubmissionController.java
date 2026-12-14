@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -167,8 +168,9 @@ public class SubmissionController {
 
     @PutMapping("/submissions/{id}/grade")
     public ResponseEntity<?> grade(@PathVariable long id, @RequestBody Map<String, Object> body) {
-        if (body.get("points") == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "points est obligatoire"));
+        Optional<ResponseEntity<?>> requestError = validateGradeRequest(body);
+        if (requestError.isPresent()) {
+            return requestError.get();
         }
         double points = ((Number) body.get("points")).doubleValue();
         String feedback = (String) body.get("feedback");
@@ -251,5 +253,12 @@ public class SubmissionController {
         result.put("feedback", feedback);
         result.put("smsSent", smsSent);
         return ResponseEntity.ok(result);
+    }
+
+    private Optional<ResponseEntity<?>> validateGradeRequest(Map<String, Object> body) {
+        if (body.get("points") == null) {
+            return Optional.of(ResponseEntity.badRequest().body(Map.of("error", "points est obligatoire")));
+        }
+        return Optional.empty();
     }
 }
