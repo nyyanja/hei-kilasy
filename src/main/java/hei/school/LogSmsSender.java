@@ -1,5 +1,7 @@
 package hei.school;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -15,6 +17,8 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "kilasy.sms.provider", havingValue = "log", matchIfMissing = true)
 public class LogSmsSender implements SmsSender {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(LogSmsSender.class);
+
     @Value("${kilasy.sms.simulate-failure:false}")
     private boolean simulateFailure;
 
@@ -23,6 +27,6 @@ public class LogSmsSender implements SmsSender {
         if (simulateFailure) {
             throw new IllegalStateException("Panne simulée du fournisseur SMS");
         }
-        System.out.println("[SMS] " + phoneNumber + " : " + message);
+        LOGGER.info("[SMS] {} : {}", phoneNumber, message);
     }
 }

@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class SubmissionController {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(SubmissionController.class);
     private static final long SECONDS_PER_MINUTE = 60L;
     private static final int TIME_USED_DECIMALS = 1;
 
@@ -232,8 +235,14 @@ public class SubmissionController {
         }
         text += "\nL'équipe Kilasy";
         message.setText(text);
-        mailSender.send(message);
-        System.out.println("Email de note envoyé à " + submissionRow.get("email"));
+        // Email is a notification only: an unavailable mail server must never
+        // make the already stored grade fail to be returned.
+        try {
+            mailSender.send(message);
+            LOGGER.info("Email de note envoyé à {}", submissionRow.get("email"));
+        } catch (RuntimeException ex) {
+            LOGGER.warn("Échec de l'envoi de l'email de note à {}", submissionRow.get("email"), ex);
+        }
 
         // The SMS is a notification only: if the provider fails, the grade is
         // already stored and must stay published. The failure is logged and
@@ -247,11 +256,10 @@ public class SubmissionController {
                 smsSender.send(phone, smsText);
                 smsSent = true;
             } catch (RuntimeException ex) {
-                System.err.println("[SMS] Échec de l'envoi à " + phone
-                        + " pour « " + title + " » : " + ex);
+                LOGGER.warn("Échec de l'envoi du SMS à {} pour « {} »", phone, title, ex);
             }
         } else {
-            System.out.println("[SMS] Aucun numéro enregistré pour " + submissionRow.get("email"));
+            LOGGER.info("Aucun numéro enregistré pour {}", submissionRow.get("email"));
         }
         return smsSent;
     }

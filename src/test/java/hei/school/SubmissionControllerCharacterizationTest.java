@@ -1,7 +1,7 @@
 package hei.school;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -32,9 +32,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
 /**
- * Characterization tests: they freeze the behaviour of the current grading
- * endpoint, including its known side effects (email + SMS) and its current
- * weaknesses (a mail failure is not isolated).
+ * Characterization tests for the grading endpoint: late penalty, email and
+ * SMS side effects, isolated notification failures, validation and HTTP codes.
  */
 @ExtendWith(MockitoExtension.class)
 class SubmissionControllerCharacterizationTest {
@@ -116,14 +115,18 @@ class SubmissionControllerCharacterizationTest {
     }
 
     @Test
-    void grade_emailFailure_currentlyPropagates() {
+    void grade_emailFailure_stillReturnsThePublishedGrade() {
         givenSubmission(submissionRow());
         doThrow(new MailSendException("SMTP indisponible"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
 
-        assertThatThrownBy(() -> controller.grade(2L, Map.<String, Object>of("points", 16)))
-                .isInstanceOf(MailSendException.class);
-        verifyNoInteractions(smsSender);
+        ResponseEntity<?> response = controller.grade(2L, Map.<String, Object>of("points", 16));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        GradeResult body = body(response);
+        assertThat(body.grade()).isEqualTo(14.4);
+        assertThat(body.smsSent()).isEqualTo(true);
+        verify(smsSender).send(anyString(), anyString());
     }
 
     @Test
