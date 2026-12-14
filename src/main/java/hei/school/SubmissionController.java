@@ -192,7 +192,22 @@ public class SubmissionController {
         boolean late = breakdown.late();
 
         persistGrade(id, points, feedback);
+        boolean smsSent = notifyStudent(submissionRow, grade, late, lateDays, feedback);
 
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", id);
+        result.put("rawPoints", points);
+        result.put("maxPoints", maxPointsValue);
+        result.put("grade", grade.doubleValue());
+        result.put("late", late);
+        result.put("lateDays", lateDays);
+        result.put("feedback", feedback);
+        result.put("smsSent", smsSent);
+        return ResponseEntity.ok(result);
+    }
+
+    private boolean notifyStudent(Map<String, Object> submissionRow, BigDecimal grade,
+                                  boolean late, long lateDays, String feedback) {
         // notify the student by email
         String fullName = (String) submissionRow.get("full_name");
         String firstName = fullName.split(" ")[0];
@@ -234,17 +249,7 @@ public class SubmissionController {
         } else {
             System.out.println("[SMS] Aucun numéro enregistré pour " + submissionRow.get("email"));
         }
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("id", id);
-        result.put("rawPoints", points);
-        result.put("maxPoints", maxPointsValue);
-        result.put("grade", grade.doubleValue());
-        result.put("late", late);
-        result.put("lateDays", lateDays);
-        result.put("feedback", feedback);
-        result.put("smsSent", smsSent);
-        return ResponseEntity.ok(result);
+        return smsSent;
     }
 
     private void persistGrade(long submissionId, double points, String feedback) {
