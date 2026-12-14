@@ -175,15 +175,11 @@ public class SubmissionController {
         double points = ((Number) body.get("points")).doubleValue();
         String feedback = (String) body.get("feedback");
 
-        List<Map<String, Object>> submissionRows = jdbcTemplate.queryForList(
-                "SELECT s.*, e.title, e.deadline, e.max_points, st.full_name, st.email, st.phone "
-                        + "FROM submission s JOIN exercise e ON e.id = s.exercise_id JOIN student st ON st.id = s.student_id "
-                        + "WHERE s.id = ?",
-                id);
-        if (submissionRows.isEmpty()) {
+        Optional<Map<String, Object>> submission = findSubmissionForGrade(id);
+        if (submission.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Soumission introuvable"));
         }
-        Map<String, Object> submissionRow = submissionRows.get(0);
+        Map<String, Object> submissionRow = submission.get();
         double maxPointsValue = ((BigDecimal) submissionRow.get("max_points")).doubleValue();
         if (points < 0 || points > maxPointsValue) {
             return ResponseEntity.badRequest().body(Map.of("error", "Les points doivent être entre 0 et " + maxPointsValue));
@@ -260,5 +256,14 @@ public class SubmissionController {
             return Optional.of(ResponseEntity.badRequest().body(Map.of("error", "points est obligatoire")));
         }
         return Optional.empty();
+    }
+
+    private Optional<Map<String, Object>> findSubmissionForGrade(long submissionId) {
+        List<Map<String, Object>> submissionRows = jdbcTemplate.queryForList(
+                "SELECT s.*, e.title, e.deadline, e.max_points, st.full_name, st.email, st.phone "
+                        + "FROM submission s JOIN exercise e ON e.id = s.exercise_id JOIN student st ON st.id = s.student_id "
+                        + "WHERE s.id = ?",
+                submissionId);
+        return submissionRows.stream().findFirst();
     }
 }
