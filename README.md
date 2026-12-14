@@ -89,6 +89,8 @@ curl -X PUT http://localhost:8080/submissions/5/grade \
   -d '{"points": 15, "feedback": "Bien, mais commente ton code."}'
 ```
 
+The grading response contains `id`, `rawPoints`, `maxPoints`, `grade`, `late`, `lateDays` and `feedback`. Notifications are best effort and their per-channel outcome is logged; the former `smsSent` field is no longer part of the response (API change introduced by the notification refactoring).
+
 View a grade transcript and the export:
 
 ```bash
@@ -110,9 +112,9 @@ curl http://localhost:8080/exports/grades.csv
 - A late submission loses 10% of its grade per started day of lateness, capped at 50% (the whole deadline day counts as on time).
 - The penalised grade is the one shown everywhere: correction, transcript and CSV export.
 - Points are entered on the exercise's scale (10, 20, 40…) and converted to a grade out of 20.
-- Publishing a grade sends an email and an SMS to the student's phone number.
+- Publishing a grade sends an email and an SMS to the student's phone number. An optional WhatsApp channel can be enabled with `kilasy.whatsapp.enabled=true`.
 - The SMS provider is simulated by default: the message is written to the logs as `[SMS] ...`.
-- If the SMS cannot be sent, the grade is still published and the failure is logged.
+- Notifications are best effort: if the email or the SMS cannot be sent, the grade is still published and the failure is logged for that channel only.
 
 ## SMS notifications
 
@@ -123,3 +125,5 @@ The SMS provider is selected with `kilasy.sms.provider` (default `log`). The `lo
 ```
 
 To test the failure path, start the application with `kilasy.sms.simulate-failure=true` (or `KILASY_SMS_SIMULATE_FAILURE=true`). The grade is still saved and returned; only the SMS notification fails.
+
+Email failures are handled the same way: the grade is stored and returned, and the mail error is logged without failing the request.

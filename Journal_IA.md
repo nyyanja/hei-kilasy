@@ -235,3 +235,154 @@ La dernière ligne est importante : la durée n'a pas cassé la pénalité de re
 | Stocker le temps utilisé dans `submission` | **Refusé** | Deux sources de vérité pour la même information. |
 | Mettre la durée dans `GradeCalculator` | **Refusé** | La durée et la pénalité sont deux règles distinctes. |
 | Tâche planifiée pour fermer l'exercice | **Refusé** | Le contrôle à la soumission suffit et reste simple. |
+
+---
+
+## Refactoring clean code — étapes 1 à 5
+
+**Modèle IA utilisé :** DeepSeek V4.1 Flash Free
+
+**Demande reçue le :** 14/12/2026
+
+**Branche :** `refactor/clean-code`, à partir de `8fa7ac1` (`main`).
+
+### Étape 1 — Filet de sécurité avant tout changement
+
+- `d691617` : infrastructure de test (JUnit 5, AssertJ, Mockito), sans serveur mail réel.
+- `beb3469` : 18 tests de caractérisation qui figent `SubmissionController.grade()`, `GradeReport` et `CsvExport`.
+- Preuve que les tests protègent : mutation temporaire de `PENALTY_PER_DAY` de 10 % à 20 %, 5 tests sur 18 échouent, puis code restauré.
+- Tous les tests sont verts avant de commencer le refactoring.
+
+### Étape 2 — Petites transformations, un commit par changement
+
+| Étape | Commit | Ce qui a changé |
+|---|---|---|
+| 2.1 | `538f28c` | `Grades.outOf20(rawPoints, maxPoints)` : échelle 20, `HALF_UP`, une décimale, validation `maxPoints > 0`. `GradeCalculator` l'utilise. |
+| 2.2 | `dcc14bb` | Renommages et constantes : `SECONDS_PER_MINUTE`, `TIME_USED_DECIMALS`, `AVERAGE_DECIMALS`, `PENALTY_PER_DAY`, `MAX_PENALTY`. |
+| 2.3 | `156ebb0` … `bb1b57c` | `grade()` découpé en six extractions : validation, chargement, validation des points, calcul, persistance, notification, réponse HTTP. |
+| 2.4 | `2e6a715`, `ac4e1c7`, `7e06914`, `64b23ec` | Records typés (`GradeResult`, `Transcript`, `TranscriptLine`, `SubmissionAccepted`, `SubmissionDetail`, `ExerciseCreated`, `ExerciseStarted`) ; `Optional` ; exceptions précises. |
+| 2.5 | `6724ea4` | `System.out`/`System.err` remplacés par SLF4J ; l'échec email est isolé ; le SMS reste isolé. |
+| 2.6 | — | Revue avec la grille du chapitre 1, sans corriger les problèmes restants (voir ci-dessous). |
+
+#### Grille du chapitre 1 après l'étape 2
+
+| Critère | Avant | Après | Reste à faire |
+|---|---|---|---|
+| Noms explicites | `max`, `row`, `result`, `raw`, `text` | `maxPoints`, `submissionRow`, `rawPoints`, `emailText` | Quelques `id`, `body`, `rows` dans les contrôleurs. |
+| Fonctions courtes et responsabilité unique | `grade()` ≈ 80 lignes, SQL + règle + email + SMS + HTTP | `grade()` 17 lignes ; `GradingService` porte la règle | `submit()` reste long et fait encore SQL + règles + calcul du temps. |
+| Commentaires utiles | Peu de commentaires, quelques évidences | Commentaires ciblés sur les décisions (email best effort, échéance nulle) | Aucun commentaire de bruit à supprimer. |
+| DRY | Note calculée à quatre endroits ; retard recalculé | `GradeCalculator` et `Grades` : source unique | Le calcul du temps utilisé est encore répété dans `submit()`, `get()` et `GradeReport`. |
+| Gestion d'erreurs | `catch (Exception)`, `System.err`, échec mail propagé | Exceptions métier (`SubmissionNotFoundException`, `InvalidPointsException`), logs, échec de notification isolé | Les contrôleurs renvoient encore des `Map` d'erreur et `SELECT max(id)` peut être fragile. |
+| Tests | Aucun test automatisé | 37 tests, tous verts | Pas de test d'intégration HTTP/PostgreSQL ; `submit()` et `start()` peu couverts. |
+
+> Ces constats sont volontairement listés sans être corrigés à l'étape 2.6, comme demandé.
+
+### Étape 3 — Diagnostic de design, sans modification
+
+| Axe | Constat |
+|---|---|
+| Cohésion | `GradingService`, `GradeExport`, `GradeReport` et les notifiers ont une responsabilité claire. `SubmissionController.submit()` mélange encore HTTP, SQL, règles et calcul du temps. |
+| Couplage | Les contrôleurs dépendent directement de `JdbcTemplate`. `GradingService` dépend de la classe concrète `SubmissionRepository`, pas d'un port de notation. `GradeReport` et `GradeExport` dépendent d'interfaces orientées client. |
+| Loi de Déméter | Les anciens `Map<String, Object>` forçaient des chaînes d'accès et des casts. Les records et les interfaces client ont supprimé la majorité de ces chaînes. |
+| Open/Closed | Ajouter un canal de notification ne modifie plus `GradingService` : `GradeNotifier` est le point d'extension. Ajouter une règle de notation demande encore de modifier `GradeCalculator`. |
+| Liskov | `FixedDeadline` et `TimeLimit` respectent le contrat `SubmissionWindow` ; aucun héritage `TimedExercise` n'a été introduit. |
+| Interfaces | `StudentSubmissions`, `GradeExportSource` et `SubmissionDetailsQuery` sont orientées client. `StudentSubmissions` mélange toutefois la recherche de l'étudiant et de ses lignes. `SubmissionRepository` implémente trois interfaces. |
+| Dépendances | La direction va globalement vers le métier, mais `GradingService` → `SubmissionRepository` concret et les contrôleurs → `JdbcTemplate` restent des fuites d'infrastructure. |
+| Proportion | Les records de réponse sont justifiés par le contrat JSON. `WhatsAppGradeNotifier` duplique `SmsGradeNotifier` et réutilise le même `SmsSender` : c'est la principale abstraction disproportionnée. |
+
+Classement des prochains changements par coût :
+
+1. **Ajouter un canal de notification** : faible, un `GradeNotifier` + configuration.
+2. **Faire évoluer la règle de notation** : moyen, `GradeCalculator`, `Grades`, tests et trois sorties.
+3. **Faire évoluer le relevé ou le CSV** : moyen à élevé, records, tests et consommateurs.
+4. **Changer la persistance ou le schéma** : moyen à élevé, repository et SQL.
+5. **Ajouter l'authentification et la propriété des exercices** : élevé, tous les contrôleurs et le modèle de données.
+6. **Faire évoluer la politique des exercices minutés** : moyen, `SubmissionWindow` et les contrôleurs.
+
+Acteurs susceptibles de demander une évolution de la notation :
+
+- les **enseignants** (barème, pénalité, commentaire) ;
+- le **secrétariat / la scolarité** (export CSV, moyenne) ;
+- les **étudiants** (relevé, email, SMS) ;
+- l'**administration pédagogique** (règles institutionnelles, échéances) ;
+- l'**exploitation / communication** (email, SMS, WhatsApp) ;
+- l'**équipe de développement** (contrat d'API, tests, maintenance).
+
+### Étape 4 — Architecture et extensibilité
+
+| Étape | Commit | Résultat |
+|---|---|---|
+| 4.1 | `7278661` | Port `GradeNotifier { gradePublished(Student, Grade) }`, `EmailGradeNotifier`, `SmsGradeNotifier`, `CompositeGradeNotifier`, `GradingService`. `GradingService` ne connaît ni `JavaMailSender` ni `JdbcTemplate`. Tests avec `RecordingNotifier`. |
+| 4.2 | `c24f3f0` | `WhatsAppGradeNotifier` ajouté en implémentant `GradeNotifier`, sans modifier `GradingService`. |
+| 4.3 | `c982a3d` | `GradingService` (enseignants), `GradeExport` (secrétariat), `CsvExport` (adaptateur HTTP) et `EmailGradeNotifier` (communication) séparés. |
+| 4.4 | `cda8a55` | `SubmissionRepository` centralise `raw_points`/`max_points` ; interfaces `StudentSubmissions`, `GradeExportSource`, `SubmissionDetailsQuery` ; records de lignes. |
+| 4.5 | `961f8f1` | `SubmissionWindow`, `FixedDeadline`, `TimeLimit` ; `Exercise` possède un `SubmissionWindow` ; pas d'héritage `TimedExercise` ; tests avec dates simples. |
+
+Point d'attention de l'étape 4.2 : aucun changement de `GradingService` n'a été nécessaire. En revanche, le canal WhatsApp réutilise `SmsSender` et duplique le texte de `SmsGradeNotifier`. Si WhatsApp doit devenir un vrai fournisseur distinct, il faudra un port dédié (`WhatsAppSender`) et supprimer cette duplication.
+
+Changement d'API assumé : `GradeResult` ne contient plus `smsSent`, puisque les notifications sont désormais best effort et que leur résultat est journalisé par canal. Le champ est retiré du contrat JSON et documenté dans le `README`.
+
+### Étape 5 — Revue finale
+
+#### Grille clean code
+
+| Critère | Bilan |
+|---|---|
+| Lisibilité | Records et noms explicites ; `grade()` est passé d'environ 80 lignes à 17. |
+| Responsabilité unique | `GradingService`, `GradeExport`, `GradeReport` et les notifiers sont séparés. |
+| DRY | Une seule conversion sur 20 (`Grades`), un seul calcul de pénalité (`GradeCalculator`), un seul accès aux colonnes de notes (`SubmissionRepository`). |
+| Gestion d'erreurs | Exceptions métier, `Optional`, logs structurés ; plus de `catch (Exception)` ni de `System.out` dans le code métier. |
+| Tests | 37 tests verts, dont les tests de caractérisation et les tests des fenêtres de soumission. |
+| Proportion | La plupart des abstractions sont justifiées ; `WhatsAppGradeNotifier` et `Exercise.submissionWindow` restent à surveiller. |
+
+#### Grille de design
+
+| Axe | Bilan | Reste |
+|---|---|---|
+| Cohésion | Bonne dans les services et notifiers. | `SubmissionController.submit()` reste trop large. |
+| Couplage | Les sorties passent par des interfaces client. | `GradingService` dépend encore de `SubmissionRepository` concret. |
+| Demeter | Les records ont supprimé les chaînes de `Map`. | `submit()` lit encore des maps SQL. |
+| Open/Closed | Nouveau canal sans toucher `GradingService`. | Nouvelle règle de notation = modification de `GradeCalculator`. |
+| Liskov | `FixedDeadline` et `TimeLimit` sont interchangeables. | Aucun problème détecté. |
+| Interfaces | Interfaces orientées client pour le relevé, l'export et le détail. | `StudentSubmissions` mélange deux requêtes ; `SubmissionRepository` cumule trois rôles. |
+| Dépendances | Le métier ne dépend plus de JavaMail ni de JDBC. | Les contrôleurs dépendent encore de `JdbcTemplate` ; injection par champ. |
+| Proportion | Records et ports proportionnés au besoin. | Duplication SMS/WhatsApp ; champ `Exercise.submissionWindow` stocké mais non consulté par une décision. |
+
+#### Abstractions inutiles ou à surveiller
+
+- `Exercise.submissionWindow` est bien présent, mais aucune décision ne le lit : `SubmissionController` reconstruit un `TimeLimit` et `GradeCalculator` un `FixedDeadline`. Il faut soit l'utiliser, soit le retirer.
+- `WhatsAppGradeNotifier` duplique `SmsGradeNotifier` et envoie via le même `SmsSender` : activer les deux produit deux messages identiques.
+- `CompositeGradeNotifier` et `GradingService.publish()` protègent tous les deux des échecs de notification. La double protection est défensive, mais elle mérite d'être expliquée ou simplifiée.
+- `StudentSubmissions`, `GradeExportSource` et `SubmissionDetailsQuery` ne sont pas inutiles : elles évitent aux clients de dépendre du repository complet.
+- `GradeResult` et les autres records de réponse ne sont pas de la sur-abstraction : ils portent le contrat JSON et évitent les maps non typées.
+
+#### Avant / après
+
+| Indicateur | Avant le refactoring | Après |
+|---|---:|---:|
+| Tests automatisés | 0 | 37 |
+| `SubmissionController.java` | 230 lignes | 164 lignes |
+| `grade()` | ≈ 80 lignes | 17 lignes |
+| `CsvExport.java` | 56 lignes | 20 lignes |
+| `GradeReport.java` | 98 lignes | 77 lignes |
+| Réponses HTTP | `Map<String, Object>` | records typés |
+| Erreurs | `catch (Exception)`, `System.err` | exceptions métier + logs SLF4J |
+| Échec email | faisait échouer la requête | isolé, la note reste publiée |
+| Notifications | code inline dans `grade()` | `GradeNotifier` + canaux |
+| Accès `raw_points`/`max_points` | dispersé | `SubmissionRepository` |
+| Retard | conditions de dates dispersées | `FixedDeadline` / `TimeLimit` |
+
+#### Problèmes restants, non corrigés
+
+- `SubmissionController.submit()` fait encore le SQL, les validations, le calcul du temps et la réponse dans une seule méthode.
+- `ExerciseController` et `StudentController` utilisent directement `JdbcTemplate` et `Map<String, Object>`.
+- Les corps de requête (`@RequestBody Map<String, Object>`) ne sont pas typés.
+- `SELECT max(id)` après insertion est une course possible ; il faudrait `RETURNING id` ou une séquence.
+- L'injection par champ (`@Autowired`) reste majoritaire.
+- Il n'y a pas de test d'intégration HTTP/PostgreSQL, ni de test de `submit()`/`start()`.
+- L'export CSV ne gère pas l'échappement des points-virgules et des guillemets.
+- Il n'y a toujours pas d'authentification : `teacherId` vaut 1 par défaut.
+- `GradingService` dépend de `SubmissionRepository` concret au lieu d'un port de notation.
+- `GradeResult` a perdu `smsSent` : changement d'API documenté, à valider avec les consommateurs.
+
+**Conclusion :** les étapes 1 à 5 sont terminées. Les 37 tests passent, chaque modification a été commitée séparément, et les problèmes restants sont identifiés sans avoir été masqués par le refactoring.
