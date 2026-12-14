@@ -191,8 +191,7 @@ public class SubmissionController {
         long lateDays = breakdown.lateDays();
         boolean late = breakdown.late();
 
-        jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
-                points, feedback, id);
+        persistGrade(id, points, feedback);
 
         // notify the student by email
         String fullName = (String) submissionRow.get("full_name");
@@ -246,6 +245,11 @@ public class SubmissionController {
         result.put("feedback", feedback);
         result.put("smsSent", smsSent);
         return ResponseEntity.ok(result);
+    }
+
+    private void persistGrade(long submissionId, double points, String feedback) {
+        jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
+                points, feedback, submissionId);
     }
 
     private GradeBreakdown calculateGrade(Map<String, Object> submissionRow, double points) {
