@@ -2,6 +2,7 @@ package hei.school;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +27,10 @@ public class StudentController {
 
     @GetMapping("/students/{id}/transcript")
     public ResponseEntity<?> transcript(@PathVariable long id) {
-        Map<String, Object> report = gradeReport.build(id);
-        if (report == null) {
+        Optional<Transcript> report = gradeReport.build(id);
+        if (report.isEmpty()) {
             return ResponseEntity.status(404).body(Map.of("error", "Étudiant introuvable"));
         }
-        return ResponseEntity.ok(report);
+        return ResponseEntity.ok(report.get());
     }
 }

@@ -35,10 +35,10 @@ class GradeReportCharacterizationTest {
     private GradeReport gradeReport;
 
     @Test
-    void build_unknownStudent_returnsNull() {
+    void build_unknownStudent_returnsEmpty() {
         when(jdbcTemplate.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
 
-        assertThat(gradeReport.build(99L)).isNull();
+        assertThat(gradeReport.build(99L)).isEmpty();
     }
 
     @Test
@@ -51,23 +51,23 @@ class GradeReportCharacterizationTest {
         row.put("feedback", "Bon travail.");
         givenStudentAndRows(row);
 
-        Map<String, Object> report = gradeReport.build(2L);
+        Transcript report = gradeReport.build(2L).orElseThrow();
 
-        assertThat(report.get("reference")).isEqualTo("STD24002");
-        assertThat(report.get("student")).isEqualTo("Bob");
-        assertThat(report.get("email")).isEqualTo("bob@etu.kilasy.test");
-        assertThat(report.get("cohort")).isEqualTo("L3-A");
+        assertThat(report.reference()).isEqualTo("STD24002");
+        assertThat(report.student()).isEqualTo("Bob");
+        assertThat(report.email()).isEqualTo("bob@etu.kilasy.test");
+        assertThat(report.cohort()).isEqualTo("L3-A");
 
-        Map<String, Object> line = onlyLine(report);
-        assertThat(line.get("exercise")).isEqualTo("Tri à bulles");
-        assertThat(line.get("deadline")).isEqualTo(LocalDate.of(2026, 11, 10));
-        assertThat(line.get("submittedAt")).isEqualTo(LocalDateTime.of(2026, 11, 11, 2, 0));
-        assertThat(line.get("late")).isEqualTo(true);
-        assertThat(line.get("lateDays")).isEqualTo(1L);
-        assertThat(line.get("status")).isEqualTo("CORRIGÉ");
-        assertThat(line.get("grade")).isEqualTo(new BigDecimal("14.4"));
-        assertThat(line.get("feedback")).isEqualTo("Bon travail.");
-        assertThat(report.get("average")).isEqualTo(new BigDecimal("14.40"));
+        TranscriptLine line = onlyLine(report);
+        assertThat(line.exercise()).isEqualTo("Tri à bulles");
+        assertThat(line.deadline()).isEqualTo(LocalDate.of(2026, 11, 10));
+        assertThat(line.submittedAt()).isEqualTo(LocalDateTime.of(2026, 11, 11, 2, 0));
+        assertThat(line.late()).isEqualTo(true);
+        assertThat(line.lateDays()).isEqualTo(1L);
+        assertThat(line.status()).isEqualTo("CORRIGÉ");
+        assertThat(line.grade()).isEqualTo(new BigDecimal("14.4"));
+        assertThat(line.feedback()).isEqualTo("Bon travail.");
+        assertThat(report.average()).isEqualTo(new BigDecimal("14.40"));
     }
 
     @Test
@@ -79,12 +79,12 @@ class GradeReportCharacterizationTest {
         row.put("raw_points", null);
         givenStudentAndRows(row);
 
-        Map<String, Object> report = gradeReport.build(2L);
+        Transcript report = gradeReport.build(2L).orElseThrow();
 
-        Map<String, Object> line = onlyLine(report);
-        assertThat(line.get("status")).isEqualTo("EN ATTENTE DE CORRECTION");
-        assertThat(line.get("grade")).isNull();
-        assertThat(report.get("average")).isNull();
+        TranscriptLine line = onlyLine(report);
+        assertThat(line.status()).isEqualTo("EN ATTENTE DE CORRECTION");
+        assertThat(line.grade()).isNull();
+        assertThat(report.average()).isNull();
     }
 
     @Test
@@ -96,13 +96,13 @@ class GradeReportCharacterizationTest {
         row.put("raw_points", null);
         givenStudentAndRows(row);
 
-        Map<String, Object> report = gradeReport.build(2L);
+        Transcript report = gradeReport.build(2L).orElseThrow();
 
-        Map<String, Object> line = onlyLine(report);
-        assertThat(line.get("status")).isEqualTo("NON RENDU");
-        assertThat(line.get("grade")).isNull();
-        assertThat(line.containsKey("submittedAt")).isFalse();
-        assertThat(report.get("average")).isNull();
+        TranscriptLine line = onlyLine(report);
+        assertThat(line.status()).isEqualTo("NON RENDU");
+        assertThat(line.grade()).isNull();
+        assertThat(line.submittedAt()).isNull();
+        assertThat(report.average()).isNull();
     }
 
     @Test
@@ -114,11 +114,11 @@ class GradeReportCharacterizationTest {
         row.put("raw_points", null);
         givenStudentAndRows(row);
 
-        Map<String, Object> report = gradeReport.build(2L);
+        Transcript report = gradeReport.build(2L).orElseThrow();
 
-        Map<String, Object> line = onlyLine(report);
-        assertThat(line.get("status")).isEqualTo("À RENDRE");
-        assertThat(line.get("grade")).isNull();
+        TranscriptLine line = onlyLine(report);
+        assertThat(line.status()).isEqualTo("À RENDRE");
+        assertThat(line.grade()).isNull();
     }
 
     @Test
@@ -133,17 +133,17 @@ class GradeReportCharacterizationTest {
         row.put("feedback", "Bien.");
         givenStudentAndRows(row);
 
-        Map<String, Object> report = gradeReport.build(2L);
+        Transcript report = gradeReport.build(2L).orElseThrow();
 
-        Map<String, Object> line = onlyLine(report);
-        assertThat(line.get("deadline")).isNull();
-        assertThat(line.get("durationMinutes")).isEqualTo(30);
-        assertThat(line.get("startedAt")).isEqualTo(LocalDateTime.of(2026, 12, 14, 10, 0));
-        assertThat(line.get("timeUsedSeconds")).isEqualTo(720L);
-        assertThat(line.get("timeUsedMinutes")).isEqualTo(new BigDecimal("12.0"));
-        assertThat(line.get("late")).isEqualTo(false);
-        assertThat(line.get("lateDays")).isEqualTo(0L);
-        assertThat(line.get("grade")).isEqualTo(new BigDecimal("16.0"));
+        TranscriptLine line = onlyLine(report);
+        assertThat(line.deadline()).isNull();
+        assertThat(line.durationMinutes()).isEqualTo(30);
+        assertThat(line.startedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 10, 0));
+        assertThat(line.timeUsedSeconds()).isEqualTo(720L);
+        assertThat(line.timeUsedMinutes()).isEqualTo(new BigDecimal("12.0"));
+        assertThat(line.late()).isEqualTo(false);
+        assertThat(line.lateDays()).isEqualTo(0L);
+        assertThat(line.grade()).isEqualTo(new BigDecimal("16.0"));
     }
 
     @Test
@@ -164,9 +164,9 @@ class GradeReportCharacterizationTest {
                 .thenReturn(List.of(studentRow()))
                 .thenReturn(List.of(late, onTime));
 
-        Map<String, Object> report = gradeReport.build(2L);
+        Transcript report = gradeReport.build(2L).orElseThrow();
 
-        assertThat(report.get("average")).isEqualTo(new BigDecimal("15.20"));
+        assertThat(report.average()).isEqualTo(new BigDecimal("15.20"));
     }
 
     private void givenStudentAndRows(Map<String, Object> row) {
@@ -193,10 +193,8 @@ class GradeReportCharacterizationTest {
         return row;
     }
 
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> onlyLine(Map<String, Object> report) {
-        List<Map<String, Object>> lines = (List<Map<String, Object>>) report.get("exercises");
-        assertThat(lines).hasSize(1);
-        return lines.get(0);
+    private TranscriptLine onlyLine(Transcript report) {
+        assertThat(report.exercises()).hasSize(1);
+        return report.exercises().get(0);
     }
 }
